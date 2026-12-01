@@ -1134,6 +1134,7 @@
           <button class="theme-swatch" type="button" data-set-theme="eye" style="--sw:#d9e6d2" aria-label="背景：护眼绿" title="护眼绿" aria-pressed="false"></button>
           <button class="theme-swatch" type="button" data-set-theme="night" style="--sw:#131417" aria-label="背景：夜读" title="夜读" aria-pressed="false"></button>
         </div>
+        <button id="btnAuth" class="btn auth-btn-main">登录</button>
       </div>
       <div class="view-switch" role="group" aria-label="切换板块：文章或词表">
         <button type="button" id="btnViewHome" class="is-active" aria-pressed="true">首页</button>
@@ -6528,5 +6529,380 @@ function genGenerate(level, env) {
     })();
     </script>
     <script data-goatcounter="https://leionway.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+    <div id="authOverlay" class="overlay auth-overlay">
+      <div class="auth-modal">
+        <div class="auth-tabs">
+          <span onclick="switchAuthTab('login')">登录</span>
+          <span onclick="switchAuthTab('reg')">注册</span>
+          <button class="auth-close" onclick="closeAuth()">&times;</button>
+        </div>
+        <div id="auth-tab-login">
+          <input type="text" id="auth-u" placeholder="用户名" class="auth-input">
+          <input type="password" id="auth-p" placeholder="密码" class="auth-input">
+          <div id="auth-err" class="auth-error"></div>
+          <button class="btn primary full-width" onclick="handleLogin()">登录</button>
+        </div>
+        <div id="auth-tab-reg" style="display:none">
+          <input type="text" id="reg-u" placeholder="用户名 (最长64位)" class="auth-input">
+          <input type="password" id="reg-p" placeholder="密码 (至少6位)" class="auth-input">
+          <input type="password" id="reg-p2" placeholder="确认密码" class="auth-input">
+          <div id="reg-err" class="auth-error"></div>
+          <button class="btn primary full-width" onclick="handleReg()">注册</button>
+        </div>
+      </div>
+    </div>
+    <style>
+      #btnAuth { position: relative; margin-left: 10px; font-size: 13px; padding: 4px 12px; }
+      .auth-username { color: var(--accent); font-weight: bold; }
+      .auth-dropdown { display: none; position: absolute; top: 100%; right: 0; background: var(--bg); border: 1px solid var(--accent-soft); box-shadow: 0 4px 12px var(--shadow); z-index: 1000; min-width: 140px; text-align: left; padding: 8px 0; }
+      #btnAuth:hover .auth-dropdown { display: block; }
+      .auth-info { padding: 4px 12px; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--accent-soft); }
+      .auth-logout { padding: 8px 12px; cursor: pointer; font-size: 13px; }
+      .auth-logout:hover { background: var(--accent-soft); }
+      .auth-overlay { justify-content: center; align-items: center; z-index: 2000; }
+      .auth-modal { background: var(--bg); padding: 24px; border-radius: 8px; width: 320px; border: 1px solid var(--accent-soft); box-shadow: 0 10px 25px var(--shadow); }
+      .auth-tabs { margin-bottom: 20px; border-bottom: 1px solid var(--accent-soft); padding-bottom: 10px; position: relative; }
+      .auth-tabs span { margin-right: 15px; cursor: pointer; font-weight: bold; }
+      .auth-tabs span:hover { color: var(--accent); }
+      .auth-close { position: absolute; right: 0; top: -5px; background: none; border: none; font-size: 20px; cursor: pointer; color: var(--muted); }
+      .auth-input { display: block; width: 100%; padding: 10px; margin-bottom: 12px; border: 1px solid var(--accent-soft); border-radius: 4px; box-sizing: border-box; background: var(--bg); color: inherit; }
+      .auth-error { color: #d93025; font-size: 12px; margin-bottom: 10px; min-height: 14px; }
+      .full-width { width: 100%; }
+    </style>
+    <script>
+(function() {
+    var API_BASE = 'https://alei.duckdns.org/api';
+    var KEY_TOKEN = 'english_lab_token';
+    var KEY_USER = 'english_lab_user';
+    var KEY_MIGRATED = 'english_lab_migrated_v1';
+    var KEY_LAST_SYNC = 'english_lab_last_sync';
+    var vocabSyncQueue = [];
+    var syncTimer = null;
+    var lastSyncedPosition = -1;
+    var migrationDeclinedThisSession = false;
+    var vocabSnapshot = {};
+    function apiFetch(path, options) {
+        options = options || {};
+        options.headers = options.headers || {};
+        var token = localStorage.getItem(KEY_TOKEN);
+        if (token) { options.headers['Authorization'] = 'Bearer ' + token; }
+        if (options.body && typeof options.body === 'object') {
+            options.headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(options.body);
+        }
+        return new Promise(function(resolve, reject) {
+            fetch(API_BASE + path, options)
+                .then(function(res) {
+                    if (res.status === 401) {
+                        logout();
+                        toast('登录过期，请重新登录');
+                        return reject('unauthorized');
+                    }
+                    if (res.status === 204) {
+                        localStorage.setItem(KEY_LAST_SYNC, new Date().toISOString());
+                        updateAuthUI();
+                        return resolve();
+                    }
+                    return res.json().then(function(data) {
+                        if (res.ok) {
+                            localStorage.setItem(KEY_LAST_SYNC, new Date().toISOString());
+                            updateAuthUI();
+                            resolve(data);
+                        } else {
+                            reject(data.error || 'Server error');
+                        }
+                    });
+                })
+                .catch(function(err) {
+                    if (err !== 'unauthorized') { toast('同步失败，已切换为本地模式'); }
+                    reject(err);
+                });
+        });
+    }
+    function queueVocabWord(word, known) {
+        if (!word) return;
+        for (var i = 0; i < vocabSyncQueue.length; i++) {
+            if (vocabSyncQueue[i].word === word) { vocabSyncQueue[i].known = known; return; }
+        }
+        vocabSyncQueue.push({ word: word, known: known });
+    }
+    function flushVocabQueue() {
+        var token = localStorage.getItem(KEY_TOKEN);
+        if (!token || vocabSyncQueue.length === 0) return;
+        var payload = vocabSyncQueue.splice(0, 200);
+        apiFetch('/vocab', { method: 'POST', body: payload }).catch(function() {
+            vocabSyncQueue = payload.concat(vocabSyncQueue);
+        });
+    }
+    function syncVocabFromCloud() {
+        if (!localStorage.getItem(KEY_TOKEN)) return;
+        apiFetch('/vocab').then(function(words) {
+            var changed = false;
+            words.forEach(function(item) {
+                var key = wordKey(item.word);
+                if (item.known && state.wordStatus[key] !== 'new') {
+                    state.wordStatus[key] = 'new';
+                    changed = true;
+                }
+            });
+            if (changed) { saveWordStatus(); applyWordColors(); }
+            vocabSnapshot = {};
+            for (var k in state.wordStatus) { vocabSnapshot[k] = state.wordStatus[k]; }
+        });
+    }
+    function computeReadingPosition() {
+        if (!state.sentences || !state.sentences.length) return 0;
+        for (var i = 0; i < state.sentences.length; i++) {
+            var el = state.sentences[i].el;
+            if (el) {
+                var rect = el.getBoundingClientRect();
+                if (rect.bottom > 100) return i;
+            }
+        }
+        return state.playIdx || 0;
+    }
+    function syncReadingPosition() {
+        if (!window.currentCloudArticleId || !localStorage.getItem(KEY_TOKEN)) return;
+        var pos = computeReadingPosition();
+        if (pos === lastSyncedPosition) return;
+        apiFetch('/articles/' + window.currentCloudArticleId, { method: 'PUT', body: { position: pos } }).then(function() {
+            lastSyncedPosition = pos;
+        });
+    }
+    function checkMigration() {
+        if (localStorage.getItem(KEY_MIGRATED) === '1' || migrationDeclinedThisSession) return;
+        var localWords = Object.keys(state.wordStatus || {});
+        idbAll().then(function(articles) {
+            if (localWords.length === 0 && articles.length === 0) return;
+            if (confirm('发现本地有 ' + localWords.length + ' 个单词和 ' + articles.length + ' 篇文章。是否合并到云端并清空本地？')) {
+                var vocabBatch = localWords.map(function(w) { return { word: w, known: true }; });
+                var promise = vocabBatch.length > 0 ? apiFetch('/vocab', { method: 'POST', body: vocabBatch }) : Promise.resolve();
+                promise.then(function() {
+                    var sequence = Promise.resolve();
+                    articles.forEach(function(art) {
+                        sequence = sequence.then(function() {
+                            return apiFetch('/articles', { method: 'POST', body: { title: art.title, content: art.text } }).then(function() {
+                                return idbRemove(art.id);
+                            });
+                        });
+                    });
+                    return sequence;
+                }).then(function() {
+                    state.wordStatus = {};
+                    saveWordStatus();
+                    localStorage.setItem(KEY_MIGRATED, '1');
+                    toast('合并成功，数据已迁至云端');
+                    renderMyArticles();
+                }).catch(function(err) {
+                    toast('合并失败，本地数据已保留。错误: ' + err);
+                });
+            } else {
+                migrationDeclinedThisSession = true;
+            }
+        });
+    }
+    var _markLookedUp = window.markLookedUp;
+    window.markLookedUp = function(key, sent) {
+        if (_markLookedUp) _markLookedUp.apply(this, arguments);
+        if (localStorage.getItem(KEY_TOKEN) && state.wordStatus[key] === 'new') { queueVocabWord(key, true); }
+    };
+    var _saveWordStatus = window.saveWordStatus;
+    window.saveWordStatus = function() {
+        if (_saveWordStatus) _saveWordStatus.apply(this, arguments);
+        if (localStorage.getItem(KEY_TOKEN)) {
+            for (var k in state.wordStatus) {
+                if (!vocabSnapshot[k]) queueVocabWord(k, true);
+            }
+            vocabSnapshot = {};
+            for (var sk in state.wordStatus) { vocabSnapshot[sk] = state.wordStatus[sk]; }
+        }
+    };
+    var _loadText = window.loadText;
+    window.loadText = function() {
+        window.currentCloudArticleId = null;
+        lastSyncedPosition = -1;
+        if (_loadText) _loadText.apply(this, arguments);
+    };
+    var _saveImportedArticle = window.saveImportedArticle;
+    window.saveImportedArticle = function(title, text) {
+        if (!localStorage.getItem(KEY_TOKEN)) { return _saveImportedArticle(title, text); }
+        return apiFetch('/articles').then(function(list) {
+            for (var i = 0; i < list.length; i++) {
+                if (list[i].title === title) { toast('云端已存过这篇：' + title); return false; }
+            }
+            return apiFetch('/articles', { method: 'POST', body: { title: title, content: text } }).then(function() {
+                renderMyArticles();
+                toast('已保存到云端');
+                return true;
+            }).catch(function() {
+                toast('云端保存失败，尝试存到本地');
+                return _saveImportedArticle(title, text);
+            });
+        });
+    };
+    window.renderMyArticles = function() {
+        var box = $('myArticles'), listEl = $('myArticlesList');
+        if (!box || !listEl) return;
+        if (!localStorage.getItem(KEY_TOKEN)) {
+            idbAll().then(function(list) { renderUnifiedList(list, [], listEl, box); });
+            return;
+        }
+        Promise.all([idbAll(), apiFetch('/articles')]).then(function(results) {
+            renderUnifiedList(results[0], results[1], listEl, box);
+        }).catch(function() {
+            toast('无法加载云端列表');
+            idbAll().then(function(list) { renderUnifiedList(list, [], listEl, box); });
+        });
+    };
+    function renderUnifiedList(locals, clouds, listEl, box) {
+        listEl.innerHTML = '';
+        var total = locals.length + clouds.length;
+        if (total === 0) { box.hidden = true; return; }
+        box.hidden = false;
+        $('myArticlesCount').textContent = '共 ' + total + ' 篇 (本地 ' + locals.length + ', 云端 ' + clouds.length + ')';
+        var all = [];
+        locals.forEach(function(l) { l._isCloud = false; all.push(l); });
+        clouds.forEach(function(c) { c._isCloud = true; c.savedAt = new Date(c.updated_at).getTime(); all.push(c); });
+        all.sort(function(a, b) { return (b.savedAt || 0) - (a.savedAt || 0); });
+        all.forEach(function(rec) {
+            var row = document.createElement('div');
+            row.className = 'my-article-row';
+            var openBtn = document.createElement('button');
+            openBtn.type = 'button'; openBtn.className = 'my-article-open';
+            var titleEl = document.createElement('span');
+            titleEl.className = 'my-article-title';
+            titleEl.textContent = rec.title || '未命名';
+            var metaEl = document.createElement('span');
+            metaEl.className = 'my-article-meta';
+            var metaText = fmtSavedAt(rec.savedAt) + ' 保存';
+            if (rec._isCloud) {
+                metaText += (rec.position > 0 ? ' · 读到第 ' + (rec.position + 1) + ' 句' : '') + ' · 云端';
+            } else {
+                metaText += ' · ' + (rec.words || countWordsIn(rec.text)) + ' 词 · 本地';
+            }
+            metaEl.textContent = metaText;
+            openBtn.appendChild(titleEl);
+            openBtn.appendChild(metaEl);
+            openBtn.addEventListener('click', function() {
+                if (rec._isCloud) {
+                    apiFetch('/articles/' + rec.id).then(function(detail) {
+                        loadText(detail.content, detail.title);
+                        window.currentCloudArticleId = rec.id;
+                        lastSyncedPosition = detail.position || 0;
+                        if (detail.position > 0 && state.sentences[detail.position]) { selectSentence(detail.position, true); }
+                        setView('article');
+                        toast('已从云端打开');
+                    });
+                } else {
+                    loadText(rec.text, rec.title);
+                    setView('article');
+                    toast('已从本地打开');
+                }
+            });
+            var delBtn = document.createElement('button');
+            delBtn.type = 'button'; delBtn.className = 'btn my-article-del';
+            delBtn.textContent = '删除';
+            var armed = false, armTimer = 0;
+            delBtn.addEventListener('click', function() {
+                if (!armed) {
+                    armed = true; delBtn.textContent = '确认删除';
+                    delBtn.classList.add('confirm-danger');
+                    armTimer = setTimeout(function() {
+                        armed = false; delBtn.textContent = '删除';
+                        delBtn.classList.remove('confirm-danger');
+                    }, 2600);
+                    return;
+                }
+                clearTimeout(armTimer);
+                var p = rec._isCloud ? apiFetch('/articles/' + rec.id, { method: 'DELETE' }) : idbRemove(rec.id);
+                p.then(function() { renderMyArticles(); toast('已删除'); });
+            });
+            row.appendChild(openBtn);
+            row.appendChild(delBtn);
+            listEl.appendChild(row);
+        });
+    }
+    function updateAuthUI() {
+        var btn = document.getElementById('btnAuth');
+        if (!btn) return;
+        var userJson = localStorage.getItem(KEY_USER);
+        if (userJson) {
+            var user = JSON.parse(userJson);
+            var lastSync = localStorage.getItem(KEY_LAST_SYNC);
+            var timeStr = '尚未同步';
+            if (lastSync) {
+                var d = new Date(lastSync);
+                timeStr = d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+            }
+            btn.innerHTML = '<span class="auth-username">' + user.username + '</span>' +
+                '<div class="auth-dropdown">' +
+                '<div class="auth-info">同步时间: ' + timeStr + '</div>' +
+                '<div class="auth-logout" id="btnLogout">退出登录</div>' +
+                '</div>';
+            document.getElementById('btnLogout').onclick = function(e) { e.stopPropagation(); logout(); };
+        } else {
+            btn.innerHTML = '登录';
+        }
+    }
+    window.login = function(u, p) {
+        return apiFetch('/auth/login', { method: 'POST', body: { username: u, password: p } }).then(function(data) {
+            localStorage.setItem(KEY_TOKEN, data.token);
+            localStorage.setItem(KEY_USER, JSON.stringify(data.user));
+            updateAuthUI();
+            syncVocabFromCloud();
+            checkMigration();
+            renderMyArticles();
+            return data;
+        });
+    };
+    window.logout = function() {
+        localStorage.removeItem(KEY_TOKEN);
+        localStorage.removeItem(KEY_USER);
+        localStorage.removeItem(KEY_LAST_SYNC);
+        window.currentCloudArticleId = null;
+        updateAuthUI();
+        renderMyArticles();
+    };
+    document.addEventListener('DOMContentLoaded', function() {
+        updateAuthUI();
+        setInterval(flushVocabQueue, 5000);
+        var posSyncTimer;
+        window.addEventListener('scroll', function() {
+            clearTimeout(posSyncTimer);
+            posSyncTimer = setTimeout(syncReadingPosition, 2000);
+        });
+        window.addEventListener('pagehide', function() {
+            flushVocabQueue();
+            syncReadingPosition();
+        });
+        var btnAuth = document.getElementById('btnAuth');
+        if (btnAuth) {
+            btnAuth.onclick = function() {
+                if (!localStorage.getItem(KEY_TOKEN)) { document.getElementById('authOverlay').classList.add('open'); }
+            };
+        }
+        if (localStorage.getItem(KEY_TOKEN)) syncVocabFromCloud();
+    });
+    window.switchAuthTab = function(tab) {
+        document.getElementById('auth-tab-login').style.display = tab === 'login' ? 'block' : 'none';
+        document.getElementById('auth-tab-reg').style.display = tab === 'reg' ? 'block' : 'none';
+    };
+    window.handleLogin = function() {
+        var u = document.getElementById('auth-u').value, p = document.getElementById('auth-p').value;
+        window.login(u, p).then(function() {
+            document.getElementById('authOverlay').classList.remove('open');
+        }).catch(function(e) { document.getElementById('auth-err').innerText = e; });
+    };
+    window.handleReg = function() {
+        var u = document.getElementById('reg-u').value, p = document.getElementById('reg-p').value, p2 = document.getElementById('reg-p2').value;
+        if (p !== p2) return document.getElementById('reg-err').innerText = '密码不一致';
+        apiFetch('/auth/register', { method: 'POST', body: { username: u, password: p } })
+            .then(function() { return window.login(u, p); })
+            .then(function() { document.getElementById('authOverlay').classList.remove('open'); })
+            .catch(function(e) { document.getElementById('reg-err').innerText = e; });
+    };
+    window.closeAuth = function() { document.getElementById('authOverlay').classList.remove('open'); };
+})();
+    </script>
   </body>
 </html>
