@@ -6912,6 +6912,12 @@ function genGenerate(level, env) {
                 if (!localStorage.getItem(KEY_TOKEN)) { document.getElementById('authOverlay').classList.add('open'); }
             };
         }
+        var authOverlay = document.getElementById('authOverlay');
+        if (authOverlay) {
+            authOverlay.addEventListener('click', function(e) {
+                if (e.target === authOverlay) { authOverlay.classList.remove('open'); }
+            });
+        }
         if (localStorage.getItem(KEY_TOKEN)) syncVocabFromCloud();
     });
     window.switchAuthTab = function(tab) {
