@@ -6561,7 +6561,7 @@ function genGenerate(level, env) {
             <button type="button" class="auth-pw-toggle" onclick="togglePw('auth-p', this)" aria-label="显示密码">👁</button>
           </div>
           <div id="auth-err" class="auth-error"></div>
-          <button class="btn primary full-width" onclick="handleLogin()">登录</button>
+          <div class="auth-actions"><button class="btn primary" onclick="handleLogin()">登录</button></div>
         </div>
         <div id="auth-tab-reg" style="display:none">
           <input type="text" id="reg-u" placeholder="用户名 (最长64位)" class="auth-input">
@@ -6574,7 +6574,7 @@ function genGenerate(level, env) {
             <button type="button" class="auth-pw-toggle" onclick="togglePw('reg-p2', this)" aria-label="显示密码">👁</button>
           </div>
           <div id="reg-err" class="auth-error"></div>
-          <button class="btn primary full-width" onclick="handleReg()">注册</button>
+          <div class="auth-actions"><button class="btn primary" onclick="handleReg()">注册</button></div>
         </div>
       </div>
     </div>
@@ -6594,6 +6594,7 @@ function genGenerate(level, env) {
       .auth-close { position: absolute; right: 0; top: -5px; background: none; border: none; font-size: 20px; cursor: pointer; color: var(--muted); }
       .auth-input { display: block; width: 100%; padding: 8px 10px; margin-bottom: 10px; border: 1px solid var(--accent-soft); border-radius: 8px; box-sizing: border-box; background: var(--bg); color: inherit; font-size: .9rem; }
       .auth-error { color: #d93025; font-size: 12px; margin-bottom: 10px; min-height: 14px; }
+      .auth-actions { text-align: center; }
       .full-width { width: 100%; }
       .auth-pw-wrap { position: relative; }
       .auth-pw-wrap .auth-input { padding-right: 40px; }
