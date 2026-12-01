@@ -3419,10 +3419,31 @@
           };
           /* 刚 cancel 掉文章朗读，紧接着 speak 会被手机 Chrome 静默吞掉：
              隔 150ms 再念这个词，念完仍按估算兜底把文章朗读接回去 */
+          var wordStarted = false;
+          u.onstart = function () { wordStarted = true; };
           setTimeout(function () {
             if (done || seq !== oneOffSeq) return;
             synth.speak(u);
             oneOffTimer = setTimeout(finish, Math.max(1200, (text.length / (13.5 * state.rate)) * 1000 + 1200));
+            /* 查词发音看护：800ms 没出声且引擎也没在读，重发一次；重发时把接回文章的计时也顺延 */
+            setTimeout(function () {
+              if (done || seq !== oneOffSeq || wordStarted) return;
+              if (synth.speaking || synth.pending) return;
+              try { synth.cancel(); } catch (e) {}
+              setTimeout(function () {
+                if (done || seq !== oneOffSeq) return;
+                var u2 = makeUtterance(text);
+                u2.onstart = function () { wordStarted = true; };
+                u2.onend = finish;
+                u2.onerror = function (ev) {
+                  if (ev.error === 'interrupted' || ev.error === 'canceled') return;
+                  finish();
+                };
+                synth.speak(u2);
+                if (oneOffTimer) clearTimeout(oneOffTimer);
+                oneOffTimer = setTimeout(finish, Math.max(1200, (text.length / (13.5 * state.rate)) * 1000 + 1200));
+              }, 150);
+            }, 800);
           }, 150);
           return;
         }
@@ -3432,7 +3453,27 @@
         var oSeq = ++oneOffSeq;
         setTimeout(function () {
           if (oSeq !== oneOffSeq) return;
-          synth.speak(makeUtterance(text));
+          var u = makeUtterance(text);
+          var started = false;
+          u.onstart = function () { started = true; };
+          synth.speak(u);
+          /* 查词发音看护：800ms 没出声且引擎也没在读，重发一次；再不行提示再点一次 */
+          setTimeout(function () {
+            if (oSeq !== oneOffSeq || started) return;
+            if (synth.speaking || synth.pending) return;
+            try { synth.cancel(); } catch (e) {}
+            setTimeout(function () {
+              if (oSeq !== oneOffSeq) return;
+              var u2 = makeUtterance(text);
+              u2.onstart = function () { started = true; };
+              synth.speak(u2);
+              setTimeout(function () {
+                if (oSeq !== oneOffSeq || started) return;
+                if (synth.speaking || synth.pending) return;
+                toast('没出声，再点一次试试');
+              }, 800);
+            }, 150);
+          }, 800);
         }, 150);
       }
 
