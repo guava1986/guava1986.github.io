@@ -1134,7 +1134,7 @@
           <button class="theme-swatch" type="button" data-set-theme="eye" style="--sw:#d9e6d2" aria-label="背景：护眼绿" title="护眼绿" aria-pressed="false"></button>
           <button class="theme-swatch" type="button" data-set-theme="night" style="--sw:#131417" aria-label="背景：夜读" title="夜读" aria-pressed="false"></button>
         </div>
-        <button id="btnAuth" class="btn auth-btn-main">登录</button>
+        <button id="btnAuth" class="btn auth-btn-main">我的课桌</button>
       </div>
       <div class="view-switch" role="group" aria-label="切换板块：文章或词表">
         <button type="button" id="btnViewHome" class="is-active" aria-pressed="true">首页</button>
@@ -6841,7 +6841,7 @@ function genGenerate(level, env) {
                 '</div>';
             document.getElementById('btnLogout').onclick = function(e) { e.stopPropagation(); logout(); };
         } else {
-            btn.innerHTML = '登录';
+            btn.innerHTML = '我的课桌';
         }
     }
     window.login = function(u, p) {
