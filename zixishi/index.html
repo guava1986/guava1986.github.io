@@ -6526,6 +6526,24 @@ function genGenerate(level, env) {
       renderToday();
       updateDashboard();
       setView('home');
+      // Expose internals for the API client (login/sync) script below.
+      // Main script is an IIFE; without this, api-client.js cannot see state/functions.
+      window.state = state;
+      window.$ = $;
+      window.toast = toast;
+      window.wordKey = wordKey;
+      window.markLookedUp = markLookedUp;
+      window.saveWordStatus = saveWordStatus;
+      window.loadText = loadText;
+      window.saveImportedArticle = saveImportedArticle;
+      window.renderMyArticles = renderMyArticles;
+      window.selectSentence = selectSentence;
+      window.setView = setView;
+      window.applyWordColors = applyWordColors;
+      window.idbAll = idbAll;
+      window.idbRemove = idbRemove;
+      window.fmtSavedAt = fmtSavedAt;
+      window.countWordsIn = countWordsIn;
     })();
     </script>
     <script data-goatcounter="https://leionway.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
@@ -6538,14 +6556,23 @@ function genGenerate(level, env) {
         </div>
         <div id="auth-tab-login">
           <input type="text" id="auth-u" placeholder="用户名" class="auth-input">
-          <input type="password" id="auth-p" placeholder="密码" class="auth-input">
+          <div class="auth-pw-wrap">
+            <input type="password" id="auth-p" placeholder="密码" class="auth-input">
+            <button type="button" class="auth-pw-toggle" onclick="togglePw('auth-p', this)" aria-label="显示密码">👁</button>
+          </div>
           <div id="auth-err" class="auth-error"></div>
           <button class="btn primary full-width" onclick="handleLogin()">登录</button>
         </div>
         <div id="auth-tab-reg" style="display:none">
           <input type="text" id="reg-u" placeholder="用户名 (最长64位)" class="auth-input">
-          <input type="password" id="reg-p" placeholder="密码 (至少6位)" class="auth-input">
-          <input type="password" id="reg-p2" placeholder="确认密码" class="auth-input">
+          <div class="auth-pw-wrap">
+            <input type="password" id="reg-p" placeholder="密码 (至少6位)" class="auth-input">
+            <button type="button" class="auth-pw-toggle" onclick="togglePw('reg-p', this)" aria-label="显示密码">👁</button>
+          </div>
+          <div class="auth-pw-wrap">
+            <input type="password" id="reg-p2" placeholder="确认密码" class="auth-input">
+            <button type="button" class="auth-pw-toggle" onclick="togglePw('reg-p2', this)" aria-label="显示密码">👁</button>
+          </div>
           <div id="reg-err" class="auth-error"></div>
           <button class="btn primary full-width" onclick="handleReg()">注册</button>
         </div>
@@ -6568,6 +6595,10 @@ function genGenerate(level, env) {
       .auth-input { display: block; width: 100%; padding: 10px; margin-bottom: 12px; border: 1px solid var(--accent-soft); border-radius: 4px; box-sizing: border-box; background: var(--bg); color: inherit; }
       .auth-error { color: #d93025; font-size: 12px; margin-bottom: 10px; min-height: 14px; }
       .full-width { width: 100%; }
+      .auth-pw-wrap { position: relative; }
+      .auth-pw-wrap .auth-input { padding-right: 40px; }
+      .auth-pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: none; font-size: 16px; cursor: pointer; color: var(--muted); padding: 4px 6px; line-height: 1; }
+      .auth-pw-toggle:hover { color: var(--accent); }
     </style>
     <script>
 (function() {
@@ -6902,6 +6933,19 @@ function genGenerate(level, env) {
             .catch(function(e) { document.getElementById('reg-err').innerText = e; });
     };
     window.closeAuth = function() { document.getElementById('authOverlay').classList.remove('open'); };
+    window.togglePw = function(inputId, btn) {
+        var input = document.getElementById(inputId);
+        if (!input) return;
+        if (input.type === 'password') {
+            input.type = 'text';
+            btn.textContent = '🙈';
+            btn.setAttribute('aria-label', '隐藏密码');
+        } else {
+            input.type = 'password';
+            btn.textContent = '👁';
+            btn.setAttribute('aria-label', '显示密码');
+        }
+    };
 })();
     </script>
   </body>
