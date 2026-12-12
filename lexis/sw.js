@@ -4,11 +4,23 @@
  * 日记内容只在 localStorage 草稿和服务器里，永远不进 Cache Storage。
  * 更新策略：导航 network-first（有网必拿新 index.html），带哈希的静态资源
  * cache-first；新 SW skipWaiting + clients.claim，旧缓存按版本号清理。 */
-const CACHE = 'lexis-shell-v21';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'lexis-shell-v22';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // 逐个预缓存：单个文件 404/失败不能让整个 SW 安装失败（addAll 是全有全无）。
+  // 再从 index.html 找出带哈希的 JS/CSS 一起缓存，这样第一次访问后离线也能开
+  // （否则资源要等第二次访问、被 SW 控制后才会进缓存）。
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.allSettled(SHELL.map((u) => cache.add(u)));
+    try {
+      const html = await (await fetch('./index.html')).text();
+      const assets = [...html.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g)].map((m) => m[1]);
+      await Promise.allSettled(assets.map((u) => cache.add(u)));
+    } catch { /* 离线安装等情形：运行时缓存兜底 */ }
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(
