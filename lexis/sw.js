@@ -4,7 +4,7 @@
  * 日记内容只在 localStorage 草稿和服务器里，永远不进 Cache Storage。
  * 更新策略：导航 network-first（有网必拿新 index.html），带哈希的静态资源
  * cache-first；新 SW skipWaiting + clients.claim，旧缓存按版本号清理。 */
-const CACHE = 'lexis-shell-v10';
+const CACHE = 'lexis-shell-v11';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
