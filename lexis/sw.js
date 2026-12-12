@@ -5,7 +5,7 @@
  * 更新策略：导航 network-first（有网必拿新 index.html），带哈希的静态资源
  * cache-first；新 SW skipWaiting + clients.claim，旧缓存按版本号清理。 */
 const CACHE = 'lexis-shell-v8';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
